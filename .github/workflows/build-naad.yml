@@ -1,0 +1,43 @@
+name: Build Naad Studio APK
+on:
+  workflow_dispatch:
+  push:
+    paths:
+      - '.github/workflows/build-naad.yml'
+      - 'Naad-Studio-Source.zip'
+permissions:
+  contents: read
+jobs:
+  build:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 25
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-java@v4
+        with:
+          distribution: temurin
+          java-version: '17'
+      - uses: gradle/actions/setup-gradle@v4
+        with:
+          gradle-version: '8.9'
+      - name: Unpack project
+        run: unzip -q Naad-Studio-Source.zip -d source
+      - name: Install Android SDK components
+        run: sdkmanager 'platforms;android-35' 'build-tools;35.0.0'
+      - name: Test synthesis engine
+        working-directory: source
+        run: |
+          javac -d /tmp/naad-tests app/src/main/java/com/naad/studio/Synth.java tests/EngineTest.java
+          java -cp /tmp/naad-tests com.naad.studio.EngineTest /tmp/test.wav
+      - name: Build native Android APK
+        working-directory: source
+        run: gradle --no-daemon assembleDebug
+      - name: Prepare download
+        run: |
+          mkdir -p dist
+          cp source/app/build/outputs/apk/debug/app-debug.apk dist/Naad-Studio.apk
+      - uses: actions/upload-artifact@v4
+        with:
+          name: Naad-Studio-APK
+          path: dist/Naad-Studio.apk
+          retention-days: 7
